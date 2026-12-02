@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 
 const INGRESS_PACKET_CAP: usize = 256;
-const INGRESS_CONTROL_CAP: usize = 128;
+const INGRESS_CONTROL_CAP: usize = 2048;
 const RETIRED_DECODER_CAP: usize = 512;
 const RENDER_TAP_RING: usize = 32;
 const CLIPS_TAP_RING: usize = 32;
