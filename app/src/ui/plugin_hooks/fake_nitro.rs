@@ -14,6 +14,10 @@ pub(in crate::ui) fn fake_nitro_stream_quality() -> bool {
     !crate::plugins::bypassed() && crate::plugins::with(stream_quality_in)
 }
 
+pub(in crate::ui) fn fake_nitro_appearance() -> bool {
+    !crate::plugins::bypassed() && crate::plugins::with(|state| state.is_on(ID))
+}
+
 fn stream_quality_in(state: &State) -> bool {
     state.is_on(ID) && state.value(ID, "enableStreamQualityBypass").as_bool() == Some(true)
 }
