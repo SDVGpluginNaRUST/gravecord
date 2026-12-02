@@ -342,6 +342,30 @@ impl Root {
         );
     }
 
+    pub(super) fn toggle_game_stream_keybind(&mut self, cx: &mut Context<Self>) {
+        if self.own_stream_active() { self.stream_stop(cx); return; }
+        let Some(call) = self.call.as_ref().filter(|c| c.connected) else { return; };
+        let (guild, channel) = (call.guild, call.channel);
+        if self.stream_identity().is_none() || !self.game_stream_destination(guild, channel, false) { return; }
+        let Some(game) = self.panel_running_game() else { return; };
+        let Some(pid) = game.pid else { return; };
+        let name: String = game.name.unwrap_or_else(|| dc_intl::tr("Unknown").into());
+        let bg_name = name.clone();
+        cx.spawn(async move |root, cx| {
+            let Some((source, _)) = cx.background_executor().spawn(async move { game_source(pid, bg_name) }).await else { return; };
+            let _ = root.update(cx, |this, cx| {
+                if !this.call.as_ref().is_some_and(|c| c.connected && c.guild == guild && c.channel == channel) { return; }
+                let prefs = go_live::State::new(0, this.stream_account()).prefs;
+                let (preset, resolution, fps) = prefs.start_choice(this.stream_account());
+                let Some((settings, res_used, fps_used)) = go_live::settings_for(&source, resolution, fps, prefs.sound) else { return; };
+                go_live::Prefs { preset, resolution, fps, ..prefs }.save();
+                let icon = source.icon.as_ref().and_then(super::video_tiles::render_image);
+                let started = super::voice_video::Started { name, info: source, quality: (res_used, fps_used), icon };
+                this.stream_restart(dc_voice::StreamSource::Screen(settings), started, this.vv.focus.tile, cx);
+            });
+        }).detach();
+    }
+
     pub(super) fn game_share_body(
         &self,
         window: &Window,
