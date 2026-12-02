@@ -22,7 +22,7 @@ struct Speaker {
     audio_level: f32,
 }
 
-const MAX_MIX_ENTRIES: usize = MAX_PARTICIPANTS * 4;
+const MAX_MIX_ENTRIES: usize = MAX_PARTICIPANTS * 8;
 
 /// Snapshot of one active speaker's mixer/NetEq state for `rtc_stats` without allocating on the RT path.
 #[derive(Clone, Copy, Debug)]
