@@ -853,7 +853,7 @@ pub(crate) fn output_config(
 fn is_fatal(error: &cpal::Error) -> bool {
     !matches!(
         error.kind(),
-        cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied | cpal::ErrorKind::DeviceChanged
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
     )
 }
 
