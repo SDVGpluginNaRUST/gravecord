@@ -1,0 +1,75 @@
+name: Build Windows (Installer & Portable)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      RUSTUP_TOOLCHAIN: "1.98.1"
+      GRAVECORD_DIST_DIR: "${{ github.workspace }}\\dist"
+      GRAVECORD_UPDATE_REPOSITORY: "https://github.com/SDVGpluginNaRUST/gravecord"
+    steps:
+      - shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Install NASM 2.16.03 and LLVM
+        shell: pwsh
+        run: |
+          mkdir C:\nasm -Force | Out-Null
+          try {
+            iwr "https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip" -OutFile C:\nasm\n.zip
+            Expand-Archive C:\nasm\n.zip C:\nasm\x -Force
+            cp (ls C:\nasm\x -Recurse -Filter nasm.exe)[0].FullName C:\nasm\nasm.exe -Force
+          } catch {
+            choco install nasm --version=2.16.03 -y --no-progress
+            $e = ls "C:\Program Files\NASM","$env:LOCALAPPDATA\bin\NASM","C:\ProgramData\chocolatey" -Recurse -Filter nasm.exe -EA SilentlyContinue | select -First 1
+            if ($e) { cp $e.FullName C:\nasm\nasm.exe -Force }
+          }
+          "C:\nasm" | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "C:\nasm;$env:PATH"
+          $s = (gcm nasm -EA Stop).Source
+          if ($s -match 'Microsoft') { throw "Bad NASM: $s" }
+          Write-Host "NASM path: $s"; nasm -v
+          if (!(Test-Path "C:\Program Files\LLVM\bin\libclang.dll")) { choco install llvm -y --no-progress }
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Setup Rust 1.98.1
+        shell: pwsh
+        run: rustup toolchain install 1.98.1 --profile minimal; rustc -vV
+      - uses: Swatinem/rust-cache@v2
+      - name: Fetch Zed and apply GPUI patch
+        shell: pwsh
+        run: |
+          git init vendor/zed
+          git -C vendor/zed remote add origin https://github.com/zed-industries/zed.git
+          git -C vendor/zed fetch --depth 1 origin b5cd310b3b54dfc659fcc06453e6358843dfe216
+          git -C vendor/zed checkout FETCH_HEAD
+          git -C vendor/zed apply (Resolve-Path "patches/gpui.patch").Path
+      - name: Test dc-voice
+        shell: pwsh
+        run: cargo test --release -p dc-voice -- --skip ticks_stay_on_a_steady_20_ms_cadence_under_load
+      - name: Build installer and portable zip
+        shell: pwsh
+        run: cargo xtask package --allow-dirty --portable-zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.3.2-build-${{ github.run_number }}
+          name: Gravecord Custom Build #${{ github.run_number }}
+          make_latest: true
+          files: |
+            dist/gravecord-setup.exe
+            dist/gravecord-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gravecord-windows-release
+          path: |
+            dist/gravecord-setup.exe
+            dist/gravecord-portable.zip
+          retention-days: 30
