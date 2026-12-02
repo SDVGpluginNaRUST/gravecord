@@ -823,7 +823,7 @@ impl Root {
         let Some(index) = SWATCHES.iter().position(|swatch| swatch.name == name) else {
             return;
         };
-        if self.premium() == dc_state::premium::PremiumType::None {
+        if !self.appearance_nitro() {
             self.enter_theme_preview(index, cx);
             return;
         }
