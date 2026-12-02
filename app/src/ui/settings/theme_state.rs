@@ -265,13 +265,21 @@ impl Root {
         self.pref_on(SYNC_THEME, true)
     }
 
+    pub(super) fn appearance_nitro(&self) -> bool {
+        self.premium() != dc_state::premium::PremiumType::None || crate::ui::plugin_hooks::fake_nitro_appearance()
+    }
+
+    fn fake_nitro_local_only(&self) -> bool {
+        self.stores.account.premium_type.unwrap_or(0) == 0 && crate::ui::plugin_hooks::fake_nitro_appearance()
+    }
+
     /// The theme the account holds now: `appearance.theme` and the colour theme's preset (Nitro only).
     fn account_pick(&self, state: &ThemeState) -> Pick {
         let theme = match self.stores.theme {
             1..=4 => self.stores.theme as u8,
             _ => state.account.map_or(DARK, |pick| pick.theme),
         };
-        let preset = if self.premium() == dc_state::premium::PremiumType::None {
+        let preset = if !self.appearance_nitro() {
             None
         } else {
             self.stores
@@ -285,14 +293,15 @@ impl Root {
     /// The theme wanted now.
     pub(super) fn theme_wanted(&self) -> Pick {
         let state = state();
+        let sync_on = self.theme_sync_on() && !(self.fake_nitro_local_only() && state.local.is_some());
         let mut pick = resolve(
             &state,
             self.theme_same_as_device(),
-            self.theme_sync_on(),
+            sync_on,
             super::controls::device_light(),
             self.account_pick(&state),
         );
-        if self.premium() == dc_state::premium::PremiumType::None {
+        if !self.appearance_nitro() {
             pick.preset = None;
         }
         pick
@@ -317,7 +326,7 @@ impl Root {
         let custom = self.custom_wanted();
         let key = (
             wanted,
-            self.premium() == dc_state::premium::PremiumType::None,
+            !self.appearance_nitro(),
             custom.clone(),
         );
         let mut applied = APPLIED.lock().unwrap_or_else(|e| e.into_inner());
@@ -340,11 +349,15 @@ impl Root {
     /// while syncing is off, the account's otherwise (the last one it held until it has answered). None while "Same as
     /// Device Theme" is on: per-mode theming ignores it (module 590703).
     pub(super) fn custom_wanted(&self) -> Option<CustomTheme> {
+        if !self.appearance_nitro() {
+            return None;
+        }
         if self.theme_same_as_device() {
             return None;
         }
         let state = state();
-        if !self.theme_sync_on() && state.local.is_some() {
+        let sync_on = self.theme_sync_on() && !(self.fake_nitro_local_only() && state.local.is_some());
+        if !sync_on && state.local.is_some() {
             return state.local_custom;
         }
         if self.stores.theme == 0 {
@@ -448,7 +461,7 @@ impl Root {
     }
 
     fn write_custom(&mut self, custom: &CustomTheme, theme: u8) {
-        if self.theme_sync_on() {
+        if self.theme_sync_on() && !self.fake_nitro_local_only() {
             let patch = self.stores.set_custom_theme(u64::from(theme), custom);
             self.send_theme_patch(patch);
         } else {
@@ -509,7 +522,15 @@ impl Root {
 
     /// A theme was picked by hand: where it goes (account, or this device while syncing is off) and the screen.
     fn take_theme(&mut self, pick: Pick) {
-        if self.theme_sync_on() {
+        if self.fake_nitro_local_only() {
+            update(|next| {
+                next.local = Some(pick);
+                next.local_custom = None;
+            });
+            if self.theme_sync_on() && pick.preset.is_none() {
+                self.write_account_theme(pick);
+            }
+        } else if self.theme_sync_on() {
             self.write_account_theme(pick);
         } else {
             update(|next| {
@@ -634,7 +655,7 @@ impl Root {
         match key {
             "appearance_custom_themes_upsell" | "appearance_client_themes" => {
                 !self.theme_same_as_device()
-                    || self.premium() == dc_state::premium::PremiumType::None
+                    || !self.appearance_nitro()
             }
             _ => true,
         }
@@ -670,7 +691,7 @@ impl Root {
     /// above), each a heading and its tiles 8px apart, 16px under it.
     pub(super) fn dual_theme_selector(&self, cx: &mut Context<Self>) -> AnyElement {
         let state = state();
-        let nitro = self.premium() != dc_state::premium::PremiumType::None;
+        let nitro = self.appearance_nitro();
         let side = |light: bool, heading: &'static str, cx: &mut Context<Self>| {
             let chosen = if light { state.light } else { state.dark };
             let preset = state.synced(light).and_then(|pick| pick.preset);
