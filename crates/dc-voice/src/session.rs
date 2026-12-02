@@ -957,16 +957,8 @@ pub(crate) async fn run(
                             let mut gone = Some(reopened.ws);
                             return Ok(refuse(&mut gone, close::UNRESUMABLE, "resume window").await);
                         }
-                        // `_handleResuming` runs `fastUdpReconnect` on every resume.
-                        if let Some(peer) = udp_peer
-                            && let Some(fresh_udp) = rebind_udp(peer).await
-                        {
-                            debug!("voice fast UDP reconnect refreshed local socket");
-                            qos_flow = None;
-                            qos_wanted = None;
-                            udp = Some(fresh_udp);
-                            udp_failures.reset();
-                        }
+                        last_inbound_at = Instant::now();
+                        udp_failures.reset();
                         if text(&mut reopened.ws, signal::resume(&credentials.ids(), seq_ack)).await.is_ok() {
                             // `doResume` renews `lastHeartbeatAckTime`: each attempt gets the whole window.
                             last_healthy_at = Instant::now();
@@ -1081,17 +1073,10 @@ pub(crate) async fn run(
                     udp_failures.send_best_effort(socket, &rtp::keepalive(udp_ping_sequence));
                     next_udp_ping = now + UDP_KEEPALIVE;
                 }
-                if transport.is_some() && !discovering && udp.is_some() && now.duration_since(last_inbound_at) >= UDP_RECONNECT_INTERVAL {
+                if transport.is_some() && !discovering && let Some(socket) = &udp && now.duration_since(last_inbound_at) >= UDP_RECONNECT_INTERVAL {
                     last_inbound_at = now;
-                    if let Some(peer) = udp_peer
-                        && let Some(fresh_udp) = rebind_udp(peer).await
-                    {
-                        debug!("no voice datagram for the reconnect interval; UDP socket rebound");
-                        qos_flow = None;
-                        qos_wanted = None;
-                        udp = Some(fresh_udp);
-                        udp_failures.reset();
-                    }
+                    udp_ping_sequence = udp_ping_sequence.wrapping_add(1);
+                    udp_failures.send_best_effort(socket, &rtp::keepalive(udp_ping_sequence));
                 }
                 if ws.is_some() && let Some(interval) = heartbeat_ms {
                     match beat(now, heartbeat_at, awaiting_ack.is_some(), expedited) {
@@ -2135,6 +2120,9 @@ pub(crate) async fn run(
                                 if user != own && dave.contains(user) {
                                     let value = u32::try_from(signal::number(data, "ssrc")?).map_err(|_| "Invalid voice SSRC")?;
                                     playout.announce(user, value)?;
+                                    if let Some((volume, muted)) = shared.user_mix.lock().unwrap_or_else(|e| e.into_inner()).get(&user).copied() {
+                                        playout.set_user_mix(user, volume, muted);
+                                    }
                                 }
                             }
                             Some(VoiceOp::Flags) => {
@@ -2257,6 +2245,9 @@ pub(crate) async fn run(
                                 if remote.user != own {
                                     if remote.audio_ssrc != 0 && dave.contains(remote.user) {
                                         playout.announce(remote.user, remote.audio_ssrc)?;
+                                        if let Some((volume, muted)) = shared.user_mix.lock().unwrap_or_else(|e| e.into_inner()).get(&remote.user).copied() {
+                                            playout.set_user_mix(remote.user, volume, muted);
+                                        }
                                     }
                                     match remote.video {
                                         Some((video, rtx)) => {
