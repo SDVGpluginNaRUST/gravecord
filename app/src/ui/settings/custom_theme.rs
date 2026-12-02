@@ -893,7 +893,7 @@ impl Root {
             return None;
         }
         // `eV`: the footer of a Nitro subscriber (`_.L(TIER_2)`) is Share, Back and Apply, in one row.
-        let nitro = self.premium() == dc_state::premium::PremiumType::Nitro;
+        let nitro = self.premium() == dc_state::premium::PremiumType::Nitro || crate::ui::plugin_hooks::fake_nitro_appearance();
         let footer_height = if nitro { 72. } else { 125. };
         let nitro_footer = if nitro {
             Some(self.custom_theme_footer(cx))
