@@ -110,6 +110,7 @@ const ACTIONS: &[(&str, &str, &str)] = &[
         "Toggle overlay interactivity lock.",
     ),
     (OVERLAY_CHAT, "Activate Overlay Chat", ""),
+    ("TOGGLE_GAME_STREAM", "Toggle Game Screen Share", "Start or stop streaming the currently active game in your voice channel."),
 ];
 
 const INSTANT_SCREEN_SHARE: &str = "INSTANT_SCREEN_SHARE";
@@ -334,6 +335,7 @@ pub(in crate::ui) enum Effect {
     SoundboardToggle,
     /// Not in the pinned client: InstantScreenshare (`INSTANT_SCREEN_SHARE`).
     InstantScreenshare,
+    ToggleGameStream,
 }
 
 /// The decision of `ACTIONS`' callbacks (`U[action]`, module 532624): toggles act on the key going down, holds on
@@ -355,6 +357,7 @@ pub(in crate::ui) fn effect(action: &str, down: bool, push_to_talk: bool) -> Opt
         INSTANT_SCREEN_SHARE => {
             (down && instant_screenshare_keybind_on()).then_some(Effect::InstantScreenshare)
         }
+        "TOGGLE_GAME_STREAM" => down.then_some(Effect::ToggleGameStream),
         _ => None,
     }
 }
@@ -669,6 +672,7 @@ impl Root {
             Effect::SoundboardHold(down) => self.soundboard_hold_keybind(down, cx),
             Effect::SoundboardToggle => self.soundboard_toggle_keybind(cx),
             Effect::InstantScreenshare => self.instant_screenshare_keybind_trigger(cx),
+            Effect::ToggleGameStream => self.toggle_game_stream_keybind(cx),
         }
         cx.notify();
     }
