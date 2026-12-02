@@ -498,7 +498,7 @@ impl Root {
     pub(super) fn app_icon_buttons(&self, cx: &mut Context<Self>) -> AnyElement {
         // `isUpsellPreview` of `AppIconPersistedStore` (module 526162) is `!canUsePremiumAppIcons`: a subscriber has no
         // upsell button, only Preview Icon.
-        let unlock = (self.premium() == dc_state::premium::PremiumType::None)
+        let unlock = (!self.appearance_nitro())
             .then(|| self.unlock_with_nitro("icon-unlock", cx));
         let previewing = app_icon_preview_index().is_some();
         let preview_label = if previewing {
@@ -539,7 +539,7 @@ impl Root {
         if let Some(preview) = app_icon_preview_index() {
             return preview;
         }
-        if self.premium() == dc_state::premium::PremiumType::None {
+        if !self.appearance_nitro() {
             return 0;
         }
         stored_app_icon()
@@ -574,7 +574,7 @@ impl Root {
     /// account picks one (`APP_ICON_UPDATED`, module 92533 `w`).
     pub(super) fn app_icon_grid(&self, cx: &mut Context<Self>) -> AnyElement {
         let chosen = self.app_icon_selected();
-        let enabled = self.premium() != dc_state::premium::PremiumType::None;
+        let enabled = self.appearance_nitro();
         let previewing = app_icon_preview_index().is_some();
         let tiles: Vec<AnyElement> = APP_ICONS
             .iter()
@@ -645,7 +645,7 @@ impl Root {
     }
 
     pub(super) fn color_themes(&self, cx: &mut Context<Self>) -> AnyElement {
-        let nitro = self.premium() != dc_state::premium::PremiumType::None;
+        let nitro = self.appearance_nitro();
         let saved_tile = self
             .custom_wanted()
             .and_then(|saved| super::custom_theme::tile_image(&saved));
